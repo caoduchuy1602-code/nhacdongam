@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bảng Điều Khiển Âm Thanh - CLB Chắp Cánh Ước Mơ</title>
+    <!-- Tải Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font chữ Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <!-- Firebase JS SDK v10 Compat (Tương thích tuyệt đối cả giao thức file:// lẫn https://) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        stage: {
+                            bg: '#090e1a',
+                            panel: '#111827',
+                            card: '#1e293b',
+                            border: '#334155',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Thanh cuộn tinh gọn */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #090e1a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+
+        /* Hiệu ứng sóng âm equalizer */
+        @keyframes eqBar {
+            0%, 100% { height: 22%; }
+            50% { height: 100%; }
+        }
+        .eq-bar {
+            animation: eqBar 0.65s ease-in-out infinite;
+        }
+        .eq-bar:nth-child(2) { animation-delay: 0.18s; }
+        .eq-bar:nth-child(3) { animation-delay: 0.36s; }
+
+        /* Thanh trượt âm lượng & tua nhạc */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: #334155;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5px;
+            background-color: #f59e0b;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
+            transition: transform 0.1s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+    </style>
+</head>
+<body class="bg-stage-bg text-slate-100 font-sans antialiased selection:bg-amber-500 selection:text-slate-950 min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+
+    <!-- ==================== HEADER BAR ==================== -->
+    <header class="bg-stage-panel border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xl z-20">
+        <!-- Thương hiệu & Trạng thái đồng bộ Cloud -->
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-amber-500 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">ĐIỀU KHIỂN ÂM THANH </h1>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                        Đông Ấm • Chắp Cánh Ước Mơ
+                    </span>
+                    <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                        <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="syncStatusText">Đang kết nối Cloud...</span>
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-400 hidden sm:block mt-0.5">
+                    Phím <span class="text-cyan-300 font-mono">1-9, 0</span> (hoặc phím tự gán): Phát mục nhạc • <span class="text-cyan-300 font-mono">←/→</span>: Đổi phần • <span class="text-cyan-300 font-mono">Space</span>: Tạm dừng mượt • <span class="text-cyan-300 font-mono">F</span>: Fade Out • <span class="text-cyan-300 font-mono">D</span>: Hạ nền
+                </p>
+            </div>
+        </div>
+
+        <!-- Cụm điều khiển phòng, Phím tắt, Offline Cache & Cấu hình -->
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-between lg:justify-end">
+            <!-- Nhập Mã phòng sự kiện -->
+            <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl p-1">
+                <span class="text-[11px] font-bold text-cyan-400 px-2">PHÒNG:</span>
+                <input type="text" id="roomIdInput" value="dongam2026" placeholder="Mã phòng..." class="bg-transparent text-xs font-mono font-bold text-white w-24 sm:w-28 focus:outline-none px-1">
+                <button type="button" onclick="joinRoomFromInput()" class="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
+                    Vào phòng
+                </button>
+            </div>
+
+            <!-- Nút Bật/Tắt nhanh phím tắt -->
+            <button type="button" id="hotkeyToggleBtn" onclick="toggleHotkeysEnabled()" class="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-semibold text-xs flex items-center gap-1.5 transition" title="Bật hoặc tắt nhanh phím tắt chọn mục nhạc">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"/>
+                </svg>
+                <span id="hotkeyToggleText">Phím tắt: BẬT</span>
+            </button>
+
+            <!-- Nút Tải sẵn Offline (Cache API) -->
+            <button type="button" id="preloadCacheBtn" onclick="preloadAllTracksToCache()" class="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 font-semibold text-xs flex items-center gap-1.5 transition" title="Lưu toàn bộ nhạc vào bộ nhớ đệm trình duyệt để chạy không lo rớt mạng">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                <span id="preloadCacheText">Tải sẵn Offline</span>
+            </button>
+
+            <!-- Nút Cấu hình Cloud -->
+            <button type="button" onclick="openConfigModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Cấu hình Firebase & Cloudinary">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Banner cảnh báo lỗi Firebase Rules nếu kết nối bị từ chối -->
+    <div id="rulesErrorBanner" class="hidden bg-rose-950/90 border-b border-rose-500/50 px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-rose-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <span id="rulesErrorText">Firebase đang chặn quyền đọc/ghi. Vào tab Rules trên Firebase Console đặt ".read": true và ".write": true rồi bấm Publish.</span>
+        </div>
+        <button type="button" onclick="document.getElementById('rulesErrorBanner').classList.add('hidden')" class="text-rose-300 hover:text-white font-bold px-2">Đóng</button>
+    </div>
+
+    <!-- ==================== MAIN 2-COLUMN WORKSPACE (100% WIDTH) ==================== -->
+    <main class="flex-1 w-full grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 lg:overflow-hidden">
+        
+        <!-- CỘT TRÁI (8/12): CÁC PHẦN KỊCH BẢN & DANH SÁCH MỤC NHẠC -->
+        <section class="lg:col-span-8 flex flex-col bg-stage-panel border border-slate-800 rounded-2xl overflow-hidden shadow-2xl min-h-[420px]">
+            
+            <!-- Thanh Tabs Các Phần Kịch Bản -->
+            <div class="p-3 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 max-w-full flex-1">
+                    <button type="button" onclick="switchCategoryByDelta(-1)" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 shrink-0 transition" title="Phần trước (Phím ←)">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <div id="categoryTabs" class="flex items-center gap-1.5 overflow-x-auto">
+                        <!-- Render động bằng JS -->
+                    </div>
+                    <button type="button" onclick="switchCategoryByDelta(1)" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 shrink-0 transition" title="Phần tiếp theo (Phím →)">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                </div>
+                <button type="button" onclick="openAddCategoryModal()" class="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-xs font-bold border border-cyan-500/40 flex items-center gap-1 shrink-0 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    <span>Thêm phần</span>
+                </button>
+            </div>
+
+            <!-- Khu vực Kéo thả / Upload file nhạc lên Cloudinary -->
+            <div id="dropZone" class="mx-3 mt-3 p-3.5 rounded-xl border-2 border-dashed border-slate-700 hover:border-cyan-400 bg-slate-900/60 hover:bg-slate-900 transition cursor-pointer flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0" onclick="document.getElementById('bgmFileInput').click()">
+                <div class="flex items-center gap-3 text-center sm:text-left">
+                    <div class="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-sm font-bold text-slate-100">Kéo thả hoặc bấm tải nhạc lên Cloud cho mọi máy tính</p>
+                        <p class="text-xs text-slate-400">Hỗ trợ nhiều file (.mp3, .wav, .ogg, .m4a) vào phần <span id="currentCategoryNameHint" class="text-amber-400 font-semibold"></span></p>
+                    </div>
+                </div>
+                <button type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shrink-0 shadow-md transition">
+                    + Tải nhạc lên
+                </button>
+                <input type="file" id="bgmFileInput" accept="audio/*" multiple class="hidden" onchange="handleBgmFilesUpload(this.files)">
+            </div>
+
+            <!-- Thanh tiến trình Upload / Cache Offline -->
+            <div id="uploadProgressBox" class="mx-3 mt-2.5 p-3 rounded-xl bg-slate-950 border border-cyan-500/40 hidden shrink-0">
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                    <span id="uploadStatusLabel" class="text-cyan-300 truncate">Đang tải lên Cloudinary...</span>
+                    <span id="uploadPercentLabel" class="font-mono text-amber-400">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="uploadProgressBar" class="h-full bg-gradient-to-r from-cyan-500 to-amber-500 transition-all duration-200" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Danh sách mục nhạc trong phần kịch bản đang chọn -->
+            <div id="trackListContainer" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- Render động bằng JS -->
+            </div>
+        </section>
+
+        <!-- CỘT PHẢI (4/12): TRÌNH PHÁT CHUYÊN NGHIỆP & ĐIỀU KHIỂN SÂN KHẤU -->
+        <aside class="lg:col-span-4 flex flex-col bg-stage-panel border border-slate-800 rounded-2xl overflow-hidden shadow-2xl justify-between p-4 gap-4">
+            
+            <!-- Phần trên: Thông tin bài đang phát & Thanh tua -->
+            <div class="space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-cyan-400 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                        Trình Phát Sân Khấu
+                    </span>
+                    <span id="nowPlayingCategoryBadge" class="px-2.5 py-0.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-semibold truncate max-w-[160px]">
+                        Chưa chọn phần
+                    </span>
+                </div>
+
+                <!-- Khung hiển thị bài hát đang phát -->
+                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center gap-3">
+                        <div id="nowPlayingEq" class="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 flex items-end justify-center gap-1 p-2.5 shrink-0 opacity-40">
+                            <span class="w-1.5 bg-cyan-400 rounded-full h-1/2"></span>
+                            <span class="w-1.5 bg-amber-400 rounded-full h-full"></span>
+                            <span class="w-1.5 bg-cyan-400 rounded-full h-2/3"></span>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <span class="text-[11px] font-semibold text-slate-400 block">Mục nhạc đang chọn:</span>
+                            <h2 id="nowPlayingTitle" class="text-base font-extrabold text-white truncate mt-0.5">Chưa chọn bài nhạc nào</h2>
+                        </div>
+                    </div>
+
+                    <!-- Thanh tua tiến trình (Seek Bar) -->
+                    <div class="pt-1">
+                        <input type="range" id="seekBar" min="0" max="100" step="0.1" value="0" class="w-full" disabled>
+                        <div class="flex items-center justify-between font-mono text-xs font-bold text-slate-400 mt-1.5">
+                            <span id="currentTimeDisplay" class="text-cyan-400">00:00</span>
+                            <span id="totalTimeDisplay">00:00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Các nút điều khiển chính (Phát/Tạm dừng mượt, Fade Out, Hạ nền) -->
+                <div class="grid grid-cols-1 gap-2.5">
+                    <button type="button" id="mainPlayPauseBtn" onclick="toggleMainPlayPause()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition" disabled>
+                        <svg id="mainPlayIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span id="mainPlayText">Phát nhạc (Space)</span>
+                    </button>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" id="duckingBtn" onclick="toggleManualDucking()" class="py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-cyan-300 border border-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition" disabled>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+                            <span id="duckingBtnText">Hạ nền (D)</span>
+                        </button>
+
+                        <button type="button" id="fadeOutBtn" onclick="fadeOutBgm(2500, false)" class="py-3 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-300 border border-amber-500/40 font-bold text-xs flex items-center justify-center gap-1.5 transition" disabled>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>
+                            <span>Fade Out (F)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Phần dưới: Âm lượng tổng, Mức hạ nền & Chế độ phát -->
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3.5">
+                <!-- Âm lượng tổng (Master Volume) -->
+                <div>
+                    <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                        <span class="text-slate-300 flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+                            Âm lượng tổng (Master)
+                        </span>
+                        <span id="masterVolumeLabel" class="font-mono text-amber-400">100%</span>
+                    </div>
+                    <input type="range" id="masterVolume" min="0" max="1" step="0.01" value="1" class="w-full">
+                </div>
+
+                <!-- Mức âm lượng khi Hạ nền (Ducking Level) -->
+                <div>
+                    <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                        <span class="text-slate-300">Mức âm lượng khi Hạ nền (MC nói)</span>
+                        <span id="duckLevelLabel" class="font-mono text-cyan-400">15%</span>
+                    </div>
+                    <input type="range" id="duckLevelRange" min="0.05" max="0.5" step="0.01" value="0.15" class="w-full">
+                </div>
+
+                <!-- Chế độ phát & Nút dừng khẩn cấp -->
+                <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <button type="button" id="playModeBtn" onclick="cyclePlayMode()" class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-bold transition text-center">
+                        Chế độ: 1 bài rồi dừng
+                    </button>
+                    <button type="button" onclick="stopAllAudio()" class="py-2 px-3 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 text-xs font-bold transition" title="Dừng ngay lập tức (Esc)">
+                        Dừng hẳn
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+    </main>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal Thêm Phần Kịch Bản -->
+    <div id="addCategoryModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+            <h3 class="text-base font-bold text-white mb-1">Thêm phần kịch bản mới</h3>
+            <p class="text-xs text-slate-400 mb-4">Phần mới sẽ tự động đồng bộ sang tất cả các máy tính trong phòng.</p>
+            <input type="text" id="newCategoryInput" placeholder="Ví dụ: 4. Văn nghệ giao lưu..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500 mb-4">
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeAddCategoryModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Hủy</button>
+                <button type="button" onclick="confirmAddCategory()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold">Tạo phần</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Đổi Tên Phần Kịch Bản -->
+    <div id="renameCategoryModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+            <h3 class="text-base font-bold text-white mb-1">Đổi tên phần kịch bản</h3>
+            <p class="text-xs text-slate-400 mb-4">Cập nhật tên phần chương trình trên toàn bộ thiết bị.</p>
+            <input type="text" id="renameCategoryInput" placeholder="Nhập tên phần mới..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-500 mb-4">
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeRenameCategoryModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Hủy</button>
+                <button type="button" onclick="confirmRenameCategory()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">Lưu thay đổi</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Đổi Tên Bài Nhạc -->
+    <div id="renameTrackModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+            <h3 class="text-base font-bold text-white mb-1">Đổi tên mục nhạc</h3>
+            <p class="text-xs text-slate-400 mb-4">Tên mới sẽ đồng bộ ngay trên mọi máy tính.</p>
+            <input type="text" id="renameTrackInput" placeholder="Nhập tên bài hát / mục nhạc..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500 mb-4">
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeRenameTrackModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Hủy</button>
+                <button type="button" onclick="confirmRenameTrack()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold">Lưu tên</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Xác Nhận Xóa Phần Kịch Bản -->
+    <div id="deleteCategoryModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-rose-500/50 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+            <div class="flex items-center gap-3 mb-2">
+                <div class="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <h3 class="text-base font-bold text-white">Xác nhận xóa phần kịch bản</h3>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed mb-5">
+                Bạn có chắc chắn muốn xóa phần <strong id="deleteCategoryNameDisplay" class="text-amber-400"></strong> cùng toàn bộ danh sách bài nhạc bên trong trên tất cả máy tính không?
+            </p>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeDeleteCategoryModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Giữ lại</button>
+                <button type="button" onclick="confirmDeleteCategory()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-600/20">Xóa phần này</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Cấu Hình Cloud (Firebase + Cloudinary) -->
+    <div id="configModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-3">
+            <div>
+                <h3 class="text-base font-bold text-white">Cấu hình kết nối Cloud</h3>
+                <p class="text-xs text-slate-400 mt-0.5">Đã gắn sẵn cấu hình dự án <strong>phatnhac-6349b</strong> & Cloudinary <strong>fdem2exp</strong>. Bạn có thể chỉnh sửa nếu đổi tài khoản:</p>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Firebase Realtime Database URL:</label>
+                <input type="text" id="dbUrlInput" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-xs text-cyan-300 focus:outline-none focus:border-cyan-500">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cloudinary Cloud Name:</label>
+                    <input type="text" id="cloudNameInput" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-xs text-amber-300 focus:outline-none focus:border-amber-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Upload Preset (Unsigned):</label>
+                    <input type="text" id="uploadPresetInput" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-xs text-amber-300 focus:outline-none focus:border-amber-500">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeConfigModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Đóng</button>
+                <button type="button" onclick="saveCustomCloudConfig()" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold">Lưu & Kết nối lại</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. CẤU HÌNH CLOUD ĐƯỢC GẮN CỨNG (FIREBASE + CLOUDINARY)
+         * ============================================================================
+         */
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyCtasahWmIAKbRiQpeeOeByLJow90wHCvo",
+            authDomain: "phatnhac-6349b.firebaseapp.com",
+            databaseURL: localStorage.getItem('custom_fb_db_url') || "https://phatnhac-6349b-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "phatnhac-6349b",
+            storageBucket: "phatnhac-6349b.firebasestorage.app",
+            messagingSenderId: "802300460308",
+            appId: "1:802300460308:web:39336586fa477c7e6f9601"
+        };
+
+        const CLOUDINARY_CONFIG = {
+            cloudName: localStorage.getItem('custom_cld_name') || "fdem2exp",
+            uploadPreset: localStorage.getItem('custom_cld_preset') || "phatnhac",
+            get uploadUrl() {
+                return `https://api.cloudinary.com/v1_1/${this.cloudName}/video/upload`;
+            }
+        };
+
+        const DEFAULT_CATEGORIES = [
+            { id: 'cat-1', name: '1. Đón khách & Ổn định', tracks: [] },
+            { id: 'cat-2', name: '2. Khai mạc & Phát biểu', tracks: [] },
+            { id: 'cat-3', name: '3. Trao quà & Giao lưu', tracks: [] }
+        ];
+
+        const CACHE_STORAGE_NAME = 'dongam-audio-cache';
+
+        // --- TRẠNG THÁI ỨNG DỤNG ---
+        const state = {
+            roomId: localStorage.getItem('event_room_id') || 'dongam2026',
+            categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
+            activeCategoryId: 'cat-1',
+            currentTrackId: null,
+            isPlaying: false,
+            playMode: 'stop-after', // 'stop-after' | 'next-in-cat' | 'loop-one'
+            masterVolume: 1.0,
+            duckLevel: 0.15,
+            isManualDucked: false,
+            hotkeysEnabled: true,
+            assigningHotkeyTrackId: null,
+            fadeInterval: null,
+            renamingCategoryId: null,
+            renamingTrackId: null,
+            deletingCategoryId: null,
+            cachedUrls: new Set(),
+            blobUrlMap: new Map()
+        };
+
+        let db = null;
+        let currentRoomRef = null;
+        const bgmAudio = new Audio();
+        bgmAudio.crossOrigin = "anonymous";
+
+        /**
+         * ============================================================================
+         * 2. KẾT NỐI FIREBASE REALTIME DATABASE (COMPAT SDK)
+         * ============================================================================
+         */
+        function initFirebase() {
+            try {
+                if (typeof firebase === 'undefined') {
+                    throw new Error('Không tải được thư viện Firebase SDK. Hãy kiểm tra kết nối Internet.');
+                }
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(FIREBASE_CONFIG);
+                }
+                db = firebase.database();
+
+                // Theo dõi trạng thái kết nối realtime
+                db.ref('.info/connected').on('value', (snap) => {
+                    const dot = document.getElementById('syncStatusDot');
+                    const text = document.getElementById('syncStatusText');
+                    if (snap.val() === true) {
+                        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                        text.textContent = `Đã kết nối Cloud • Phòng: ${state.roomId}`;
+                        text.className = 'text-emerald-300';
+                    } else {
+                        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                        text.textContent = 'Đang kết nối Cloud...';
+                        text.className = 'text-amber-300';
+                    }
+                });
+
+                connectToRoom(state.roomId);
+            } catch (err) {
+                console.error('Lỗi khởi tạo Firebase:', err);
+                const dot = document.getElementById('syncStatusDot');
+                const text = document.getElementById('syncStatusText');
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                text.textContent = 'Lỗi kết nối Firebase';
+                text.className = 'text-rose-300';
+                showToast('Lỗi khởi tạo Firebase: ' + err.message, 'danger');
+            }
+        }
+
+        function connectToRoom(roomId) {
+            const cleanRoom = (roomId || 'dongam2026').trim().replace(/[.#$\[\]]/g, '_');
+            state.roomId = cleanRoom;
+            localStorage.setItem('event_room_id', cleanRoom);
+            document.getElementById('roomIdInput').value = cleanRoom;
+
+            if (currentRoomRef) {
+                currentRoomRef.off();
+            }
+
+            currentRoomRef = db.ref(`rooms/${cleanRoom}/categories`);
+
+            currentRoomRef.on('value', (snapshot) => {
+                document.getElementById('rulesErrorBanner').classList.add('hidden');
+                const dot = document.getElementById('syncStatusDot');
+                const text = document.getElementById('syncStatusText');
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                text.textContent = `Đã kết nối Cloud • Phòng: ${cleanRoom}`;
+                text.className = 'text-emerald-300';
+
+                const data = snapshot.val();
+                if (data === null) {
+                    // Phòng mới chưa có dữ liệu -> Khởi tạo 3 phần kịch bản mẫu lên Firebase
+                    const initial = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+                    currentRoomRef.set(initial).catch(handleFirebaseError);
+                    return;
+                }
+
+                const normalized = Array.isArray(data) ? data.filter(Boolean) : Object.values(data).filter(Boolean);
+                normalized.forEach(cat => {
+                    if (!cat.tracks) {
+                        cat.tracks = [];
+                    } else if (!Array.isArray(cat.tracks)) {
+                        cat.tracks = Object.values(cat.tracks).filter(Boolean);
+                    }
+                });
+
+                state.categories = normalized.length > 0 ? normalized : JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+
+                if (!state.categories.some(c => c.id === state.activeCategoryId)) {
+                    state.activeCategoryId = state.categories[0].id;
+                }
+
+                if (state.currentTrackId && !findTrackById(state.currentTrackId)) {
+                    fadeOutBgm(800, true);
+                    state.currentTrackId = null;
+                    updateNowPlayingUI();
+                }
+
+                refreshCachedStatusForTracks();
+                renderCategories();
+                renderTrackList();
+            }, (error) => {
+                handleFirebaseError(error);
+            });
+        }
+
+        function handleFirebaseError(error) {
+            console.error('Firebase Database Error:', error);
+            const dot = document.getElementById('syncStatusDot');
+            const text = document.getElementById('syncStatusText');
+            dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+            text.textContent = 'Bị chặn quyền truy cập';
+            text.className = 'text-rose-300';
+
+            const banner = document.getElementById('rulesErrorBanner');
+            const bannerText = document.getElementById('rulesErrorText');
+            if (error && (error.code === 'PERMISSION_DENIED' || /permission_denied/i.test(error.message))) {
+                bannerText.textContent = 'Lỗi PERMISSION_DENIED: Firebase Rules đang chặn đọc/ghi. Vào Firebase Console > Realtime Database > Rules, đặt ".read": true và ".write": true rồi bấm Publish.';
+            } else {
+                bannerText.textContent = 'Lỗi đồng bộ Firebase: ' + (error.message || 'Không xác định');
+            }
+            banner.classList.remove('hidden');
+            showToast('Không thể đồng bộ dữ liệu Firebase!', 'danger');
+        }
+
+        function joinRoomFromInput() {
+            const val = document.getElementById('roomIdInput').value.trim();
+            if (!val) {
+                showToast('Vui lòng nhập mã phòng sự kiện!', 'warning');
+                return;
+            }
+            connectToRoom(val);
+            showToast(`Đang vào phòng "${val}"...`, 'info');
+        }
+
+        function syncCategoriesToCloud() {
+            if (!currentRoomRef) return;
+            currentRoomRef.set(state.categories).catch(handleFirebaseError);
+        }
+
+        /**
+         * ============================================================================
+         * 3. QUẢN LÝ PHẦN KỊCH BẢN (THÊM / ĐỔI TÊN / XÓA PHẦN)
+         * ============================================================================
+         */
+        function renderCategories() {
+            const tabsContainer = document.getElementById('categoryTabs');
+            tabsContainer.innerHTML = '';
+
+            state.categories.forEach(cat => {
+                const isActive = cat.id === state.activeCategoryId;
+                const trackCount = cat.tracks ? cat.tracks.length : 0;
+                const canDelete = state.categories.length > 1;
+
+                const tab = document.createElement('div');
+                tab.className = `px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer select-none ${
+                    isActive
+                        ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700'
+                }`;
+
+                tab.ondblclick = () => openRenameCategoryModal(cat.id);
+                tab.onclick = () => {
+                    state.activeCategoryId = cat.id;
+                    state.assigningHotkeyTrackId = null;
+                    renderCategories();
+                    renderTrackList();
+                };
+
+                tab.innerHTML = `
+                    <span title="Nhấn đúp hoặc bấm bút chì để đổi tên phần">${cat.name}</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono ${isActive ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-900 text-slate-300'}">${trackCount}</span>
+                    <div class="flex items-center gap-0.5 ml-0.5" onclick="event.stopPropagation()">
+                        <button type="button" onclick="openRenameCategoryModal('${cat.id}')" class="p-0.5 rounded transition ${isActive ? 'hover:bg-slate-950/15 text-slate-900' : 'hover:bg-slate-600 text-slate-400 hover:text-white'}" title="Đổi tên phần">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        </button>
+                        ${canDelete ? `
+                        <button type="button" onclick="openDeleteCategoryModal('${cat.id}')" class="p-0.5 rounded transition font-bold leading-none px-1 ${isActive ? 'hover:bg-rose-600 hover:text-white text-slate-900' : 'hover:bg-rose-500/20 text-slate-400 hover:text-rose-400'}" title="Xóa phần này">
+                            ×
+                        </button>
+                        ` : ''}
+                    </div>
+                `;
+                tabsContainer.appendChild(tab);
+            });
+
+            const activeCat = state.categories.find(c => c.id === state.activeCategoryId);
+            if (activeCat) {
+                document.getElementById('currentCategoryNameHint').textContent = activeCat.name;
+            }
+        }
+
+        function switchCategoryByDelta(delta) {
+            if (!state.categories || state.categories.length <= 1) return;
+            const curIdx = state.categories.findIndex(c => c.id === state.activeCategoryId);
+            const nextIdx = (curIdx + delta + state.categories.length) % state.categories.length;
+            state.activeCategoryId = state.categories[nextIdx].id;
+            state.assigningHotkeyTrackId = null;
+            renderCategories();
+            renderTrackList();
+            showToast(`Phần: ${state.categories[nextIdx].name}`, 'info');
+        }
+
+        /**
+         * ============================================================================
+         * 4. UPLOAD NHẠC LÊN CLOUDINARY & CACHE API OFFLINE
+         * ============================================================================
+         */
+        async function handleBgmFilesUpload(fileList) {
+            if (!fileList || fileList.length === 0) return;
+            const activeCat = state.categories.find(c => c.id === state.activeCategoryId);
+            if (!activeCat) return;
+
+            const audioFiles = Array.from(fileList).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(f.name));
+            if (audioFiles.length === 0) {
+                showToast('Vui lòng chọn file âm thanh (.mp3, .wav, .ogg, .m4a...)', 'warning');
+                return;
+            }
+
+            const progressBox = document.getElementById('uploadProgressBox');
+            const statusLabel = document.getElementById('uploadStatusLabel');
+            const percentLabel = document.getElementById('uploadPercentLabel');
+            const progressBar = document.getElementById('uploadProgressBar');
+            progressBox.classList.remove('hidden');
+
+            let successCount = 0;
+
+            for (let i = 0; i < audioFiles.length; i++) {
+                const file = audioFiles[i];
+                const cleanName = file.name.replace(/\.[^/.]+$/, "");
+                statusLabel.textContent = `Đang tải lên Cloud (${i + 1}/${audioFiles.length}): ${file.name}`;
+                percentLabel.textContent = '0%';
+                progressBar.style.width = '0%';
+
+                try {
+                    const durationSec = await getLocalAudioDuration(file);
+                    const durationText = formatTime(durationSec);
+
+                    const secureUrl = await uploadFileToCloudinary(file, (pct) => {
+                        percentLabel.textContent = `${pct}%`;
+                        progressBar.style.width = `${pct}%`;
+                    });
+
+                    // Lưu sẵn Blob cục bộ cho máy đang tải lên
+                    const localBlobUrl = URL.createObjectURL(file);
+                    state.blobUrlMap.set(secureUrl, localBlobUrl);
+                    state.cachedUrls.add(secureUrl);
+
+                    if (!activeCat.tracks) activeCat.tracks = [];
+                    activeCat.tracks.push({
+                        id: 'track-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+                        name: cleanName,
+                        url: secureUrl,
+                        duration: durationText,
+                        customKey: ''
+                    });
+
+                    syncCategoriesToCloud();
+                    successCount++;
+                } catch (err) {
+                    console.error('Upload lỗi:', err);
+                    showToast(`Lỗi tải file "${file.name}": ${err.message}`, 'danger');
+                }
+            }
+
+            setTimeout(() => {
+                progressBox.classList.add('hidden');
+            }, 900);
+
+            document.getElementById('bgmFileInput').value = '';
+            if (successCount > 0) {
+                showToast(`Đã tải lên & đồng bộ ${successCount} bài nhạc sang mọi máy tính!`, 'success');
+            }
+        }
+
+        function uploadFileToCloudinary(file, onProgress) {
+            return new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('upload_preset', CLOUDINARY_CONFIG.uploadPreset);
+                formData.append('folder', `event_audio/${state.roomId}`);
+
+                xhr.open('POST', CLOUDINARY_CONFIG.uploadUrl, true);
+
+                xhr.upload.onprogress = (e) => {
+                    if (e.lengthComputable && onProgress) {
+                        const pct = Math.round((e.loaded / e.total) * 100);
+                        onProgress(pct);
+                    }
+                };
+
+                xhr.onload = () => {
+                    if (xhr.status >= 200 && xhr.status < 300) {
+                        const res = JSON.parse(xhr.responseText);
+                        resolve(res.secure_url);
+                    } else {
+                        let errMsg = `HTTP ${xhr.status}`;
+                        try {
+                            const errObj = JSON.parse(xhr.responseText);
+                            if (errObj.error && errObj.error.message) errMsg = errObj.error.message;
+                        } catch (_) {}
+                        reject(new Error(errMsg));
+                    }
+                };
+
+                xhr.onerror = () => reject(new Error('Lỗi kết nối mạng khi tải lên Cloudinary'));
+                xhr.send(formData);
+            });
+        }
+
+        function getLocalAudioDuration(file) {
+            return new Promise((resolve) => {
+                const tempUrl = URL.createObjectURL(file);
+                const audio = new Audio(tempUrl);
+                audio.addEventListener('loadedmetadata', () => {
+                    const dur = audio.duration;
+                    URL.revokeObjectURL(tempUrl);
+                    resolve(dur);
+                });
+                audio.addEventListener('error', () => {
+                    URL.revokeObjectURL(tempUrl);
+                    resolve(0);
+                });
+            });
+        }
+
+        // Kéo thả file vào DropZone
+        const dropZone = document.getElementById('dropZone');
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropZone.addEventListener(evt, e => {
+                e.preventDefault();
+                dropZone.classList.add('border-cyan-400', 'bg-slate-800');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropZone.addEventListener(evt, e => {
+                e.preventDefault();
+                dropZone.classList.remove('border-cyan-400', 'bg-slate-800');
+            });
+        });
+        dropZone.addEventListener('drop', e => {
+            if (e.dataTransfer.files) {
+                handleBgmFilesUpload(e.dataTransfer.files);
+            }
+        });
+
+        // Kiểm tra bài nào đã có sẵn trong Cache API
+        async function refreshCachedStatusForTracks() {
+            if (!('caches' in window)) return;
+            try {
+                const cache = await caches.open(CACHE_STORAGE_NAME);
+                const keys = await cache.keys();
+                const cachedSet = new Set(keys.map(req => req.url));
+                state.categories.forEach(cat => {
+                    (cat.tracks || []).forEach(t => {
+                        if (t.url && cachedSet.has(t.url)) {
+                            state.cachedUrls.add(t.url);
+                        }
+                    });
+                });
+                renderTrackList();
+            } catch (e) {
+                // file:// có thể không hỗ trợ Cache API, hệ thống sẽ tự fallback sang Blob trong RAM
+            }
+        }
+
+        // Tải sẵn toàn bộ file nhạc về bộ nhớ đệm Offline
+        async function preloadAllTracksToCache() {
+            const allTracks = [];
+            state.categories.forEach(cat => {
+                (cat.tracks || []).forEach(t => {
+                    if (t.url && !state.cachedUrls.has(t.url)) {
+                        allTracks.push(t);
+                    }
+                });
+            });
+
+            if (allTracks.length === 0) {
+                showToast('Tất cả mục nhạc đã sẵn sàng trong bộ nhớ Offline!', 'success');
+                return;
+            }
+
+            const btn = document.getElementById('preloadCacheBtn');
+            const btnText = document.getElementById('preloadCacheText');
+            const progressBox = document.getElementById('uploadProgressBox');
+            const statusLabel = document.getElementById('uploadStatusLabel');
+            const percentLabel = document.getElementById('uploadPercentLabel');
+            const progressBar = document.getElementById('uploadProgressBar');
+
+            btn.disabled = true;
+            progressBox.classList.remove('hidden');
+
+            let cacheObj = null;
+            if ('caches' in window) {
+                try {
+                    cacheObj = await caches.open(CACHE_STORAGE_NAME);
+                } catch (_) {}
+            }
+
+            let loaded = 0;
+            for (const track of allTracks) {
+                loaded++;
+                const pct = Math.round((loaded / allTracks.length) * 100);
+                btnText.textContent = `Đang lưu (${loaded}/${allTracks.length})...`;
+                statusLabel.textContent = `Đang tải Offline: ${track.name}`;
+                percentLabel.textContent = `${pct}%`;
+                progressBar.style.width = `${pct}%`;
+
+                try {
+                    const resp = await fetch(track.url);
+                    if (cacheObj) {
+                        await cacheObj.put(track.url, resp.clone());
+                    }
+                    const blob = await resp.blob();
+                    const blobUrl = URL.createObjectURL(blob);
+                    state.blobUrlMap.set(track.url, blobUrl);
+                    state.cachedUrls.add(track.url);
+                } catch (err) {
+                    console.warn('Không thể cache bài:', track.name, err);
+                }
+            }
+
+            setTimeout(() => {
+                progressBox.classList.add('hidden');
+            }, 800);
+
+            btn.disabled = false;
+            btnText.textContent = 'Đã sẵn sàng Offline';
+            renderTrackList();
+            showToast(`Đã tải xong ${loaded} bài nhạc về bộ nhớ Offline!`, 'success');
+        }
+
+        async function resolvePlayableUrl(remoteUrl) {
+            if (state.blobUrlMap.has(remoteUrl)) {
+                return state.blobUrlMap.get(remoteUrl);
+            }
+            if ('caches' in window) {
+                try {
+                    const cache = await caches.open(CACHE_STORAGE_NAME);
+                    const matched = await cache.match(remoteUrl);
+                    if (matched) {
+                        const blob = await matched.blob();
+                        const blobUrl = URL.createObjectURL(blob);
+                        state.blobUrlMap.set(remoteUrl, blobUrl);
+                        return blobUrl;
+                    }
+                } catch (_) {}
+            }
+            return remoteUrl;
+        }
+
+        /**
+         * ============================================================================
+         * 5. DANH SÁCH MỤC NHẠC & GÁN PHÍM TẮT TÙY CHỈNH
+         * ============================================================================
+         */
+        function getDefaultHotkeyForIndex(index) {
+            if (index >= 0 && index <= 8) return String(index + 1);
+            if (index === 9) return '0';
+            return '';
+        }
+
+        function getEffectiveTrackHotkey(track, index) {
+            if (track && typeof track.customKey === 'string' && track.customKey.trim() !== '') {
+                return track.customKey.trim().toUpperCase();
+            }
+            return getDefaultHotkeyForIndex(index);
+        }
+
+        function startAssignTrackHotkey(trackId) {
+            state.assigningHotkeyTrackId = trackId;
+            renderTrackList();
+            showToast('Hãy bấm một phím bất kỳ (A-Z, 0-9...) để gán cho mục nhạc này (Esc để hủy)', 'info');
+        }
+
+        function clearTrackHotkey(trackId) {
+            const activeCat = state.categories.find(c => c.id === state.activeCategoryId);
+            if (!activeCat || !activeCat.tracks) return;
+            const track = activeCat.tracks.find(t => t.id === trackId);
+            if (!track) return;
+            track.customKey = '';
+            syncCategoriesToCloud();
+            renderTrackList();
+            showToast('Đã đặt lại phím mặc định', 'info');
+        }
+
+        function toggleHotkeysEnabled() {
+            state.hotkeysEnabled = !state.hotkeysEnabled;
+            state.assigningHotkeyTrackId = null;
+            const btn = document.getElementById('hotkeyToggleBtn');
+            const txt = document.getElementById('hotkeyToggleText');
+            if (state.hotkeysEnabled) {
+                btn.className = 'px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-semibold text-xs flex items-center gap-1.5 transition';
+                txt.textContent = 'Phím tắt: BẬT';
+                showToast('Đã BẬT phím tắt chọn mục nhạc', 'success');
+            } else {
+                btn.className = 'px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 border border-slate-700 font-semibold text-xs flex items-center gap-1.5 transition';
+                txt.textContent = 'Phím tắt: TẮT';
+                showToast('Đã TẮT phím tắt chọn mục nhạc', 'warning');
+            }
+            renderTrackList();
+        }
+
+        function renderTrackList() {
+            const container = document.getElementById('trackListContainer');
+            const activeCat = state.categories.find(c => c.id === state.activeCategoryId);
+            container.innerHTML = '';
+
+            if (!activeCat || !activeCat.tracks || activeCat.tracks.length === 0) {
+                container.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-center py-10 px-4 text-slate-500">
+                        <svg class="w-12 h-12 mb-2.5 text-slate-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+                        </svg>
+                        <p class="text-sm font-bold text-slate-400">Chưa có mục nhạc nào trong phần này</p>
+                        <p class="text-xs text-slate-500 mt-1 max-w-md">Bấm "+ Tải nhạc lên" hoặc kéo thả file âm thanh vào khung phía trên. Mọi máy tính cùng phòng sẽ tự động nhận được ngay.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            activeCat.tracks.forEach((track, index) => {
+                const isCurrent = track.id === state.currentTrackId;
+                const isThisPlaying = isCurrent && state.isPlaying;
+                const isCached = state.cachedUrls.has(track.url);
+                const hotkeyLabel = getEffectiveTrackHotkey(track, index);
+                const isAssigning = state.assigningHotkeyTrackId === track.id;
+
+                const item = document.createElement('div');
+                item.className = `group p-2.5 sm:p-3 rounded-xl border transition flex items-center justify-between gap-2 ${
+                    isCurrent
+                        ? 'bg-amber-500/15 border-amber-500/60 shadow-md'
+                        : 'bg-slate-900/75 hover:bg-slate-800/90 border-slate-800'
+                }`;
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer" onclick="playTrack('${track.id}')">
+                        <!-- Ô số thứ tự / Sóng âm -->
+                        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 font-mono text-xs font-extrabold ${
+                            isThisPlaying
+                                ? 'bg-cyan-400 text-slate-950'
+                                : isCurrent
+                                    ? 'bg-amber-500 text-slate-950'
+                                    : 'bg-slate-800 text-slate-400 group-hover:bg-slate-700 group-hover:text-white'
+                        }">
+                            ${isThisPlaying
+                                ? `<div class="flex items-end gap-0.5 h-3.5">
+                                     <span class="w-0.5 bg-slate-950 eq-bar"></span>
+                                     <span class="w-0.5 bg-slate-950 eq-bar"></span>
+                                     <span class="w-0.5 bg-slate-950 eq-bar"></span>
+                                   </div>`
+                                : (index + 1)
+                            }
+                        </div>
+
+                        <!-- Tên mục nhạc & Huy hiệu phím tắt -->
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <h4 class="text-sm font-bold truncate ${isCurrent ? 'text-amber-300' : 'text-slate-100'}">${track.name}</h4>
+                                ${hotkeyLabel ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-extrabold ${state.hotkeysEnabled ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'bg-slate-800 text-slate-500 border border-slate-700'} shrink-0">Phím [${hotkeyLabel}]</span>` : ''}
+                                ${isCached ? '<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 shrink-0">Offline</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-slate-400 font-mono mt-0.5">${track.duration || '--:--'}</p>
+                        </div>
+                    </div>
+
+                    <!-- Cụm thao tác từng mục nhạc -->
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="startAssignTrackHotkey('${track.id}')" class="px-2 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition ${
+                            isAssigning
+                                ? 'bg-amber-500 text-slate-950 border-amber-400 animate-pulse'
+                                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                        }" title="Gán phím tắt riêng cho bài này">
+                            ${isAssigning ? 'Nhấn phím...' : 'Gán phím'}
+                        </button>
+                        ${track.customKey ? `
+                        <button type="button" onclick="clearTrackHotkey('${track.id}')" class="px-1.5 py-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800 transition text-[10px] font-bold" title="Xóa phím gán riêng">
+                            Reset
+                        </button>
+                        ` : ''}
+
+                        <button type="button" onclick="openRenameTrackModal('${track.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" title="Đổi tên mục nhạc">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                        </button>
+
+                        <button type="button" onclick="playTrack('${track.id}')" class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
+                            isThisPlaying
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-cyan-500/20 hover:bg-cyan-500 text-cyan-300 hover:text-slate-950 border border-cyan-500/30'
+                        }">
+                            ${isThisPlaying ? 'Dừng' : 'Phát'}
+                        </button>
+
+                        <button type="button" onclick="deleteTrack('${track.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Xóa mục nhạc">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        function deleteTrack(trackId) {
+            const activeCat = state.categories.find(c => c.id === state.activeCategoryId);
+            if (!activeCat || !activeCat.tracks) return;
+            const idx = activeCat.tracks.findIndex(t => t.id === trackId);
+            if (idx > -1) {
+                if (state.currentTrackId === trackId) {
+                    clearFadeInterval();
+                    bgmAudio.pause();
+                    state.currentTrackId = null;
+                    state.isPlaying = false;
+                    updateNowPlayingUI();
+                }
+                activeCat.tracks.splice(idx, 1);
+                syncCategoriesToCloud();
+                showToast('Đã xóa mục nhạc khỏi danh sách', 'info');
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. TRÌNH PHÁT ÂM THANH & HIỆU ỨNG FADE / DUCKING
+         * ============================================================================
+         */
+        function findTrackAndCategoryById(trackId) {
+            for (const cat of state.categories) {
+                const found = (cat.tracks || []).find(t => t.id === trackId);
+                if (found) return { track: found, category: cat };
+            }
+            return null;
+        }
+
+        function findTrackById(trackId) {
+            const res = findTrackAndCategoryById(trackId);
+            return res ? res.track : null;
+        }
+
+        function clearFadeInterval() {
+            if (state.fadeInterval) {
+                clearInterval(state.fadeInterval);
+                state.fadeInterval = null;
+            }
+        }
+
+        function getTargetEffectiveVolume() {
+            const duckMultiplier = state.isManualDucked ? state.duckLevel : 1.0;
+            return Math.max(0, Math.min(1, state.masterVolume * duckMultiplier));
+        }
+
+        function applyEffectiveVolume() {
+            bgmAudio.volume = getTargetEffectiveVolume();
+        }
+
+        async function playTrack(trackId) {
+            const track = findTrackById(trackId);
+            if (!track) return;
+
+            if (state.currentTrackId === trackId) {
+                toggleMainPlayPause();
+                return;
+            }
+
+            const startNewTrack = async () => {
+                state.currentTrackId = trackId;
+                const playableSrc = await resolvePlayableUrl(track.url);
+                bgmAudio.src = playableSrc;
+                bgmAudio.loop = (state.playMode === 'loop-one');
+                fadeInBgm(800);
+            };
+
+            if (state.isPlaying && !bgmAudio.paused) {
+                fadeOutBgm(550, true, startNewTrack);
+            } else {
+                startNewTrack();
+            }
+        }
+
+        function toggleMainPlayPause() {
+            if (!state.currentTrackId) return;
+            if (bgmAudio.paused) {
+                fadeInBgm(1200);
+            } else {
+                fadeOutBgm(1200, true);
+            }
+        }
+
+        function fadeInBgm(durationMs = 1200) {
+            if (!state.currentTrackId) return;
+            clearFadeInterval();
+
+            const targetVol = getTargetEffectiveVolume();
+            if (bgmAudio.paused) {
+                bgmAudio.volume = 0;
+                bgmAudio.play().then(() => {
+                    state.isPlaying = true;
+                    updateNowPlayingUI();
+                    renderTrackList();
+                }).catch(err => {
+                    showToast('Không thể phát nhạc: ' + err.message, 'danger');
+                });
+            }
+
+            const stepTime = 40;
+            const steps = Math.max(1, Math.round(durationMs / stepTime));
+            let currentStep = 0;
+
+            state.fadeInterval = setInterval(() => {
+                currentStep++;
+                const ratio = currentStep / steps;
+                bgmAudio.volume = Math.min(targetVol, targetVol * ratio);
+                if (currentStep >= steps) {
+                    clearFadeInterval();
+                    applyEffectiveVolume();
+                }
+            }, stepTime);
+        }
+
+        function fadeOutBgm(durationMs = 1200, isQuickPause = false, onComplete = null) {
+            if (!state.currentTrackId || bgmAudio.paused) {
+                if (onComplete) onComplete();
+                return;
+            }
+            clearFadeInterval();
+
+            const startVol = bgmAudio.volume;
+            const stepTime = 40;
+            const steps = Math.max(1, Math.round(durationMs / stepTime));
+            let currentStep = 0;
+
+            if (!isQuickPause) {
+                showToast(`Đang Fade Out (${durationMs / 1000}s) để MC phát biểu...`, 'warning');
+            }
+
+            state.fadeInterval = setInterval(() => {
+                currentStep++;
+                const ratio = 1 - (currentStep / steps);
+                bgmAudio.volume = Math.max(0, startVol * ratio);
+
+                if (currentStep >= steps) {
+                    clearFadeInterval();
+                    bgmAudio.pause();
+                    state.isPlaying = false;
+                    applyEffectiveVolume();
+                    updateNowPlayingUI();
+                    renderTrackList();
+                    if (onComplete) onComplete();
+                }
+            }, stepTime);
+        }
+
+        function toggleManualDucking() {
+            if (!state.currentTrackId) return;
+            clearFadeInterval();
+            state.isManualDucked = !state.isManualDucked;
+
+            const targetVol = getTargetEffectiveVolume();
+            const startVol = bgmAudio.volume;
+            const steps = 15;
+            let currentStep = 0;
+
+            state.fadeInterval = setInterval(() => {
+                currentStep++;
+                const ratio = currentStep / steps;
+                bgmAudio.volume = startVol + (targetVol - startVol) * ratio;
+                if (currentStep >= steps) {
+                    clearFadeInterval();
+                    applyEffectiveVolume();
+                }
+            }, 35);
+
+            updateNowPlayingUI();
+            const pct = Math.round(state.duckLevel * 100);
+            if (state.isManualDucked) {
+                showToast(`Đã HẠ NỀN xuống ${pct}% — MC / Đội trưởng có thể nói trên nền nhạc!`, 'info');
+            } else {
+                showToast('Đã khôi phục âm lượng nhạc nền bình thường', 'success');
+            }
+        }
+
+        function stopAllAudio() {
+            clearFadeInterval();
+            bgmAudio.pause();
+            bgmAudio.currentTime = 0;
+            state.isPlaying = false;
+            state.isManualDucked = false;
+            applyEffectiveVolume();
+            updateNowPlayingUI();
+            renderTrackList();
+            showToast('Đã dừng phát nhạc!', 'danger');
+        }
+
+        function cyclePlayMode() {
+            const modes = ['stop-after', 'loop-one', 'next-in-cat'];
+            const nextIdx = (modes.indexOf(state.playMode) + 1) % modes.length;
+            state.playMode = modes[nextIdx];
+            bgmAudio.loop = (state.playMode === 'loop-one');
+
+            const btn = document.getElementById('playModeBtn');
+            if (state.playMode === 'stop-after') {
+                btn.textContent = 'Chế độ: 1 bài rồi dừng';
+                btn.className = 'flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-bold transition text-center';
+            } else if (state.playMode === 'loop-one') {
+                btn.textContent = 'Chế độ: Lặp lại 1 bài';
+                btn.className = 'flex-1 py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition text-center';
+            } else {
+                btn.textContent = 'Chế độ: Phát nối tiếp cả phần';
+                btn.className = 'flex-1 py-2 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold transition text-center';
+            }
+        }
+
+        function updateNowPlayingUI() {
+            const found = findTrackAndCategoryById(state.currentTrackId);
+            const titleEl = document.getElementById('nowPlayingTitle');
+            const catBadge = document.getElementById('nowPlayingCategoryBadge');
+            const playBtn = document.getElementById('mainPlayPauseBtn');
+            const playText = document.getElementById('mainPlayText');
+            const playIcon = document.getElementById('mainPlayIcon');
+            const duckingBtn = document.getElementById('duckingBtn');
+            const duckingBtnText = document.getElementById('duckingBtnText');
+            const fadeOutBtn = document.getElementById('fadeOutBtn');
+            const seekBar = document.getElementById('seekBar');
+            const eq = document.getElementById('nowPlayingEq');
+
+            if (!found) {
+                titleEl.textContent = 'Chưa chọn bài nhạc nào';
+                catBadge.textContent = 'Chưa chọn phần';
+                playBtn.disabled = true;
+                duckingBtn.disabled = true;
+                fadeOutBtn.disabled = true;
+                seekBar.disabled = true;
+                seekBar.value = 0;
+                eq.classList.add('opacity-40');
+                eq.querySelectorAll('span').forEach(s => s.classList.remove('eq-bar'));
+                return;
+            }
+
+            titleEl.textContent = found.track.name;
+            catBadge.textContent = found.category.name;
+            playBtn.disabled = false;
+            duckingBtn.disabled = false;
+            fadeOutBtn.disabled = !state.isPlaying;
+            seekBar.disabled = false;
+
+            const pct = Math.round(state.duckLevel * 100);
+            if (state.isManualDucked) {
+                duckingBtn.className = 'py-3 px-3 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-cyan-500/25 transition';
+                duckingBtnText.textContent = `Đang hạ (${pct}%)`;
+            } else {
+                duckingBtn.className = 'py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition';
+                duckingBtnText.textContent = `Hạ nền (D)`;
+            }
+
+            if (state.isPlaying) {
+                playText.textContent = 'Tạm dừng mượt (Space)';
+                playBtn.className = 'w-full py-3.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition';
+                playIcon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+                eq.classList.remove('opacity-40');
+                eq.querySelectorAll('span').forEach(s => s.classList.add('eq-bar'));
+            } else {
+                playText.textContent = 'Tiếp tục phát (Space)';
+                playBtn.className = 'w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition';
+                playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+                eq.classList.add('opacity-40');
+                eq.querySelectorAll('span').forEach(s => s.classList.remove('eq-bar'));
+            }
+        }
+
+        bgmAudio.addEventListener('timeupdate', () => {
+            if (!isNaN(bgmAudio.duration) && bgmAudio.duration > 0) {
+                document.getElementById('seekBar').value = (bgmAudio.currentTime / bgmAudio.duration) * 100;
+                document.getElementById('currentTimeDisplay').textContent = formatTime(bgmAudio.currentTime);
+                document.getElementById('totalTimeDisplay').textContent = formatTime(bgmAudio.duration);
+            }
+        });
+
+        bgmAudio.addEventListener('ended', () => {
+            if (state.playMode === 'loop-one') return;
+
+            if (state.playMode === 'next-in-cat') {
+                const found = findTrackAndCategoryById(state.currentTrackId);
+                if (found && found.category.tracks) {
+                    const curIdx = found.category.tracks.findIndex(t => t.id === state.currentTrackId);
+                    if (curIdx > -1 && curIdx + 1 < found.category.tracks.length) {
+                        playTrack(found.category.tracks[curIdx + 1].id);
+                        return;
+                    }
+                }
+            }
+
+            state.isPlaying = false;
+            updateNowPlayingUI();
+            renderTrackList();
+        });
+
+        document.getElementById('seekBar').addEventListener('input', e => {
+            if (!isNaN(bgmAudio.duration) && bgmAudio.duration > 0) {
+                bgmAudio.currentTime = (e.target.value / 100) * bgmAudio.duration;
+            }
+        });
+
+        document.getElementById('masterVolume').addEventListener('input', e => {
+            state.masterVolume = parseFloat(e.target.value);
+            document.getElementById('masterVolumeLabel').textContent = Math.round(state.masterVolume * 100) + '%';
+            applyEffectiveVolume();
+        });
+
+        document.getElementById('duckLevelRange').addEventListener('input', e => {
+            state.duckLevel = parseFloat(e.target.value);
+            document.getElementById('duckLevelLabel').textContent = Math.round(state.duckLevel * 100) + '%';
+            if (state.isManualDucked) {
+                applyEffectiveVolume();
+                updateNowPlayingUI();
+            }
+        });
+
+        /**
+         * ============================================================================
+         * 7. QUẢN LÝ MODALS & PHÍM TẮT TOÀN CỤC
+         * ============================================================================
+         */
+        function openAddCategoryModal() {
+            const modal = document.getElementById('addCategoryModal');
+            const input = document.getElementById('newCategoryInput');
+            input.value = '';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            input.focus();
+        }
+        function closeAddCategoryModal() {
+            document.getElementById('addCategoryModal').classList.add('hidden');
+            document.getElementById('addCategoryModal').classList.remove('flex');
+        }
+        function confirmAddCategory() {
+            const name = document.getElementById('newCategoryInput').value.trim();
+            if (!name) return;
+            const newCat = { id: 'cat-' + Date.now(), name, tracks: [] };
+            state.categories.push(newCat);
+            state.activeCategoryId = newCat.id;
+            syncCategoriesToCloud();
+            closeAddCategoryModal();
+            showToast(`Đã tạo phần "${name}"`, 'success');
+        }
+
+        function openRenameCategoryModal(catId) {
+            const cat = state.categories.find(c => c.id === catId);
+            if (!cat) return;
+            state.renamingCategoryId = catId;
+            const modal = document.getElementById('renameCategoryModal');
+            const input = document.getElementById('renameCategoryInput');
+            input.value = cat.name;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            input.focus();
+            input.select();
+        }
+        function closeRenameCategoryModal() {
+            document.getElementById('renameCategoryModal').classList.add('hidden');
+            document.getElementById('renameCategoryModal').classList.remove('flex');
+            state.renamingCategoryId = null;
+        }
+        function confirmRenameCategory() {
+            const newName = document.getElementById('renameCategoryInput').value.trim();
+            if (!newName || !state.renamingCategoryId) return;
+            const cat = state.categories.find(c => c.id === state.renamingCategoryId);
+            if (cat) {
+                cat.name = newName;
+                syncCategoriesToCloud();
+                updateNowPlayingUI();
+                showToast(`Đã đổi tên thành "${newName}"`, 'success');
+            }
+            closeRenameCategoryModal();
+        }
+
+        function openRenameTrackModal(trackId) {
+            const track = findTrackById(trackId);
+            if (!track) return;
+            state.renamingTrackId = trackId;
+            const modal = document.getElementById('renameTrackModal');
+            const input = document.getElementById('renameTrackInput');
+            input.value = track.name;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            input.focus();
+            input.select();
+        }
+        function closeRenameTrackModal() {
+            document.getElementById('renameTrackModal').classList.add('hidden');
+            document.getElementById('renameTrackModal').classList.remove('flex');
+            state.renamingTrackId = null;
+        }
+        function confirmRenameTrack() {
+            const newName = document.getElementById('renameTrackInput').value.trim();
+            if (!newName || !state.renamingTrackId) return;
+            const track = findTrackById(state.renamingTrackId);
+            if (track) {
+                track.name = newName;
+                syncCategoriesToCloud();
+                updateNowPlayingUI();
+                showToast(`Đã đổi tên bài hát thành "${newName}"`, 'success');
+            }
+            closeRenameTrackModal();
+        }
+
+        function openDeleteCategoryModal(catId) {
+            if (state.categories.length <= 1) {
+                showToast('Cần giữ lại tối thiểu 1 phần kịch bản!', 'warning');
+                return;
+            }
+            const cat = state.categories.find(c => c.id === catId);
+            if (!cat) return;
+            state.deletingCategoryId = catId;
+            document.getElementById('deleteCategoryNameDisplay').textContent = `"${cat.name}"`;
+            document.getElementById('deleteCategoryModal').classList.remove('hidden');
+            document.getElementById('deleteCategoryModal').classList.add('flex');
+        }
+        function closeDeleteCategoryModal() {
+            document.getElementById('deleteCategoryModal').classList.add('hidden');
+            document.getElementById('deleteCategoryModal').classList.remove('flex');
+            state.deletingCategoryId = null;
+        }
+        function confirmDeleteCategory() {
+            if (!state.deletingCategoryId || state.categories.length <= 1) {
+                closeDeleteCategoryModal();
+                return;
+            }
+            const idx = state.categories.findIndex(c => c.id === state.deletingCategoryId);
+            if (idx > -1) {
+                const deletedCat = state.categories[idx];
+                (deletedCat.tracks || []).forEach(t => {
+                    if (t.id === state.currentTrackId) {
+                        clearFadeInterval();
+                        bgmAudio.pause();
+                        bgmAudio.currentTime = 0;
+                        state.currentTrackId = null;
+                        state.isPlaying = false;
+                        updateNowPlayingUI();
+                    }
+                });
+                state.categories.splice(idx, 1);
+                if (state.activeCategoryId === deletedCat.id) {
+                    state.activeCategoryId = state.categories[Math.max(0, idx - 1)].id;
+                }
+                syncCategoriesToCloud();
+                showToast(`Đã xóa phần "${deletedCat.name}"`, 'danger');
+            }
+            closeDeleteCategoryModal();
+        }
+
+        function openConfigModal() {
+            document.getElementById('dbUrlInput').value = FIREBASE_CONFIG.databaseURL;
+            document.getElementById('cloudNameInput').value = CLOUDINARY_CONFIG.cloudName;
+            document.getElementById('uploadPresetInput').value = CLOUDINARY_CONFIG.uploadPreset;
+            document.getElementById('configModal').classList.remove('hidden');
+            document.getElementById('configModal').classList.add('flex');
+        }
+        function closeConfigModal() {
+            document.getElementById('configModal').classList.add('hidden');
+            document.getElementById('configModal').classList.remove('flex');
+        }
+        function saveCustomCloudConfig() {
+            const url = document.getElementById('dbUrlInput').value.trim();
+            const cname = document.getElementById('cloudNameInput').value.trim();
+            const preset = document.getElementById('uploadPresetInput').value.trim();
+            if (url) localStorage.setItem('custom_fb_db_url', url);
+            if (cname) localStorage.setItem('custom_cld_name', cname);
+            if (preset) localStorage.setItem('custom_cld_preset', preset);
+            location.reload();
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 border-slate-700 text-slate-100',
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+                danger: 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+            };
+            toast.className = `px-4 py-2.5 rounded-xl border shadow-2xl text-xs font-semibold backdrop-blur-md transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2800);
+        }
+
+        function formatTime(seconds) {
+            if (isNaN(seconds) || seconds < 0) return '00:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        // Lắng nghe phím tắt thông minh
+        document.addEventListener('keydown', e => {
+            // Chế độ gán phím tùy chỉnh cho mục nhạc
+            if (state.assigningHotkeyTrackId) {
+                e.preventDefault();
+                if (e.key === 'Escape') {
+                    state.assigningHotkeyTrackId = null;
+                    renderTrackList();
+                    showToast('Đã hủy gán phím', 'info');
+                    return;
+                }
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                    const activeCat = state.categories.find(c => c.id === state.activeCategoryId);
+                    const targetTrack = activeCat && activeCat.tracks ? activeCat.tracks.find(t => t.id === state.assigningHotkeyTrackId) : null;
+                    if (targetTrack) {
+                        targetTrack.customKey = e.key.toUpperCase();
+                        syncCategoriesToCloud();
+                        showToast(`Đã gán phím [${targetTrack.customKey}] cho "${targetTrack.name}"`, 'success');
+                    }
+                    state.assigningHotkeyTrackId = null;
+                    renderTrackList();
+                }
+                return;
+            }
+
+            // Vô hiệu hóa phím tắt khi đang gõ trong ô input
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                if (e.key === 'Enter') {
+                    if (e.target.id === 'roomIdInput') joinRoomFromInput();
+                    if (!document.getElementById('addCategoryModal').classList.contains('hidden')) confirmAddCategory();
+                    if (!document.getElementById('renameCategoryModal').classList.contains('hidden')) confirmRenameCategory();
+                    if (!document.getElementById('renameTrackModal').classList.contains('hidden')) confirmRenameTrack();
+                }
+                return;
+            }
+
+            if (e.key === 'Escape') {
+                if (!document.getElementById('addCategoryModal').classList.contains('hidden')) return closeAddCategoryModal();
+                if (!document.getElementById('renameCategoryModal').classList.contains('hidden')) return closeRenameCategoryModal();
+                if (!document.getElementById('renameTrackModal').classList.contains('hidden')) return closeRenameTrackModal();
+                if (!document.getElementById('deleteCategoryModal').classList.contains('hidden')) return closeDeleteCategoryModal();
+                if (!document.getElementById('configModal').classList.contains('hidden')) return closeConfigModal();
+                stopAllAudio();
+                return;
+            }
+
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                switchCategoryByDelta(-1);
+                return;
+            }
+            if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                switchCategoryByDelta(1);
+                return;
+            }
+            if (e.code === 'Space') {
+                e.preventDefault();
+                toggleMainPlayPause();
+                return;
+            }
+            if (e.key.toLowerCase() === 'f') {
+                e.preventDefault();
+                fadeOutBgm(2500, false);
+                return;
+            }
+            if (e.key.toLowerCase() === 'd') {
+                e.preventDefault();
+                toggleManualDucking();
+                return;
+            }
+
+            // Phát mục nhạc theo phím số 1-9, 0 hoặc phím tùy chỉnh
+            if (state.hotkeysEnabled && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                const pressedKey = e.key.toUpperCase();
+                const activeCat = state.categories.find(c => c.id === state.activeCategoryId);
+                if (activeCat && Array.isArray(activeCat.tracks)) {
+                    const matchedTrack = activeCat.tracks.find((track, idx) => getEffectiveTrackHotkey(track, idx) === pressedKey);
+                    if (matchedTrack) {
+                        e.preventDefault();
+                        playTrack(matchedTrack.id);
+                    }
+                }
+            }
+        });
+
+        // Khởi chạy ngay khi tải xong DOM
+        window.addEventListener('DOMContentLoaded', () => {
+            renderCategories();
+            renderTrackList();
+            initFirebase();
+        });
+    </script>
+</body>
+</html>
